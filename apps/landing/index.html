@@ -34,6 +34,7 @@
           <a class="nav-link hide-mobile" href="#features" data-i18n="nav_features">Fitur</a>
           <a class="nav-link hide-mobile" href="#guide" data-i18n="nav_guide">Cara Pasang</a>
           <a class="nav-link hide-mobile" href="#releases" data-i18n="nav_releases">Rilis</a>
+          <a class="nav-link hide-mobile" href="https://glc-works.github.io/msync/" target="_blank" rel="noopener">Web PWA (iOS)</a>
           <button id="lang-toggle" class="ghost-btn" type="button" aria-label="Ganti bahasa">EN</button>
           <button id="theme-toggle" class="ghost-btn" type="button" aria-label="Ganti tema">Dark</button>
         </nav>
@@ -68,19 +69,19 @@
               Android menolak pembaruan langsung. Data yang sudah tersinkron kembali setelah login lagi.
             </p>
             <div class="release-top">
-              <span id="release-version" class="release-version">v0.21.3-sync.3 · Rilis stabil</span>
+              <span id="release-version" class="release-version">v0.21.3-sync.27 · Rilis stabil</span>
               <span id="release-date" class="release-date" data-i18n="loading_date">Memuat rilis terbaru…</span>
             </div>
 
             <a
               id="btn-download-primary"
               class="btn-primary"
-              href="https://github.com/glc-works/mihon-sync/releases/download/v0.21.3-sync.3/mihon-sync-v0.21.3-sync.3-arm64-v8a.apk"
+              href="https://github.com/glc-works/mihon-sync/releases/download/v0.21.3-sync.27/mihon-sync-v0.21.3-sync.27-arm64-v8a.apk"
             >
               <span class="btn-primary-meta">
                 <span data-i18n="dl_primary_title">Unduh APK (ARM64)</span>
                 <span id="btn-download-primary-sub" class="btn-primary-sub">
-                  Direkomendasikan untuk mayoritas HP &amp; tablet Android · ~35 MB
+                  Direkomendasikan untuk mayoritas HP &amp; tablet Android · ~44 MB
                 </span>
               </span>
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -96,9 +97,17 @@
 
             <div class="secondary-downloads">
               <a
+                id="btn-download-nogms"
+                class="btn-secondary"
+                href="https://github.com/glc-works/mihon-sync/releases/download/v0.21.3-sync.27/mihon-sync-v0.21.3-sync.27-nogms_arm64-v8a.apk"
+              >
+                <strong data-i18n="dl_nogms_title">No-GMS / HarmonyOS 2–4</strong>
+                <span id="btn-download-nogms-sub" data-i18n="dl_nogms_sub">Bebas GMS &amp; Firebase (Huawei)</span>
+              </a>
+              <a
                 id="btn-download-universal"
                 class="btn-secondary"
-                href="https://github.com/glc-works/mihon-sync/releases/download/v0.21.3-sync.3/mihon-sync-v0.21.3-sync.3-universal.apk"
+                href="https://github.com/glc-works/mihon-sync/releases/download/v0.21.3-sync.27/mihon-sync-v0.21.3-sync.27-universal.apk"
               >
                 <strong data-i18n="dl_universal_title">Universal APK</strong>
                 <span id="btn-download-universal-sub" data-i18n="dl_universal_sub">Semua arsitektur CPU</span>
@@ -113,6 +122,29 @@
                 <strong data-i18n="dl_github_title">Halaman Rilis</strong>
                 <span data-i18n="dl_github_sub">Semua berkas di GitHub</span>
               </a>
+            </div>
+
+            <div class="qr-card" aria-label="QR Code Download">
+              <button
+                id="btn-qr-open"
+                class="qr-preview-btn"
+                type="button"
+                aria-label="Perbesar QR Download"
+              >
+                <span id="qr-preview" class="qr-svg-wrap"></span>
+              </button>
+              <div class="qr-card-body">
+                <div class="qr-card-head">
+                  <strong data-i18n="qr_heading">Scan QR dari HP</strong>
+                  <button id="btn-qr-enlarge" class="copy-link" type="button" data-i18n="qr_enlarge">Perbesar</button>
+                </div>
+                <div class="qr-tabs" role="group" aria-label="Pilih APK untuk QR">
+                  <button type="button" class="qr-tab" data-qr="arm64" aria-pressed="true" data-i18n="qr_arm64">ARM64</button>
+                  <button type="button" class="qr-tab" data-qr="nogms" aria-pressed="false" data-i18n="qr_nogms">No-GMS</button>
+                  <button type="button" class="qr-tab" data-qr="universal" aria-pressed="false" data-i18n="qr_universal">Universal</button>
+                </div>
+                <p id="qr-caption" class="qr-caption">mihon-sync-v0.21.3-sync.27-arm64-v8a.apk</p>
+              </div>
             </div>
 
             <div class="apk-facts">
@@ -234,6 +266,11 @@
 
           <div class="release-notes-box">
             <ul class="release-notes-list">
+              <li>
+                <strong>Mesin Rust <code>msync-core v0.3.0</code> (Tier-3 <code>wasmi</code> WASM)</strong>: Menjalankan
+                plugin sumber non-APK portabel (Tier-1 JSON, Tier-2 HTML, &amp; Tier-3 WASM sandbox tanpa JIT / tanpa
+                izin instalasi APK) berdampingan dengan ekstensi APK Mihon yang sudah ada.
+              </li>
               <li>
                 <strong>Multi-Device Delta Sync</strong>: Riwayat baca + anti-zombie tombstone, progres chapter
                 (termasuk posisi halaman tengah chapter dengan debounce), pustaka &amp; kategori, serta extension repos.
@@ -366,6 +403,28 @@
       </div>
     </footer>
 
+    <dialog id="qr-modal" class="qr-modal" aria-labelledby="qr-modal-title">
+      <div class="qr-modal-inner">
+        <div class="qr-modal-head">
+          <strong id="qr-modal-title" data-i18n="qr_modal_title">Scan untuk Unduh APK</strong>
+          <button id="btn-qr-close" class="ghost-btn" type="button" data-i18n="qr_close">Tutup</button>
+        </div>
+        <div class="qr-tabs" role="group" aria-label="Pilih APK untuk QR">
+          <button type="button" class="qr-tab" data-qr="arm64" aria-pressed="true" data-i18n="qr_arm64">ARM64</button>
+          <button type="button" class="qr-tab" data-qr="nogms" aria-pressed="false" data-i18n="qr_nogms">No-GMS</button>
+          <button type="button" class="qr-tab" data-qr="universal" aria-pressed="false" data-i18n="qr_universal">Universal</button>
+        </div>
+        <div class="qr-modal-frame">
+          <span id="qr-modal-svg" class="qr-modal-svg"></span>
+        </div>
+        <p id="qr-modal-file" class="qr-modal-file"></p>
+        <p class="qr-modal-sub" data-i18n="qr_modal_sub">
+          Arahkan kamera HP Android / Huawei untuk langsung mengunduh berkas APK rilis terbaru.
+        </p>
+      </div>
+    </dialog>
+
+    <script src="./qr.js" defer></script>
     <script src="./app.js" defer></script>
   </body>
 </html>
