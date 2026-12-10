@@ -61,7 +61,10 @@ mod tests {
 
     #[test]
     fn normalizes_punctuation_and_casing() {
-        assert_eq!(normalize_text("Solo Leveling: Arise!"), "solo leveling arise");
+        assert_eq!(
+            normalize_text("Solo Leveling: Arise!"),
+            "solo leveling arise"
+        );
         assert_eq!(normalize_text("  One-Piece  "), "one piece");
     }
 
@@ -74,6 +77,9 @@ mod tests {
         assert_eq!(exact, 1.0);
 
         let unrelated = trigram_similarity("One Piece", "Vagabond");
-        assert!(unrelated < 0.25, "expected unrelated < 0.25, got {unrelated}");
+        assert!(
+            unrelated < 0.25,
+            "expected unrelated < 0.25, got {unrelated}"
+        );
     }
 }

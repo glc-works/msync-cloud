@@ -64,7 +64,9 @@ async fn list_works(
     Query(query): Query<ListWorksQuery>,
 ) -> Json<WorkListResponse> {
     let viewer = extract_actor_sub(&headers);
-    let works = state.store.list_works(query.q.as_deref(), viewer.as_deref());
+    let works = state
+        .store
+        .list_works(query.q.as_deref(), viewer.as_deref());
     Json(WorkListResponse { works })
 }
 

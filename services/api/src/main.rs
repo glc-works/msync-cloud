@@ -15,7 +15,8 @@ use crate::store::CatalogStore;
 async fn main() {
     tracing_subscriber::registry()
         .with(tracing_subscriber::EnvFilter::new(
-            std::env::var("RUST_LOG").unwrap_or_else(|_| "msync_cloud_api=info,tower_http=info".into()),
+            std::env::var("RUST_LOG")
+                .unwrap_or_else(|_| "msync_cloud_api=info,tower_http=info".into()),
         ))
         .with(tracing_subscriber::fmt::layer())
         .init();

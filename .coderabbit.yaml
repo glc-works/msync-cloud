@@ -1,0 +1,20 @@
+# CodeRabbit configuration for glc-works/msync-cloud
+language: en-US
+reviews:
+  profile: assertive
+  high_level_summary: true
+  collapse_walkthrough: true
+  path_instructions:
+    - path: "services/api/**"
+      instructions: >
+        Enforce zero copyrighted media hosting: msync-cloud stores metadata, normalization aliases,
+        ratings, reviews, and chapter comments only — never host or proxy chapter images or pirate
+        URLs. Validate OIDC subject attribution and prevent SQL injection or unauthenticated mutations.
+    - path: "apps/web/**"
+      instructions: >
+        Keep TypeScript strict, avoid dead exports, and never embed secrets or hardcoded OIDC client
+        secrets in browser bundles.
+    - path: "apps/landing/**"
+      instructions: >
+        Keep the landing page static, fast, bilingual (ID/EN), and resilient to GitHub Releases API
+        rate limits (prefer static update feed JSON with fallback).

@@ -126,8 +126,7 @@ impl CatalogStore {
                 let score = match &norm_q {
                     None => 1.0,
                     Some(q) => {
-                        if w.normalized_title.contains(q)
-                            || w.aliases.iter().any(|a| a.contains(q))
+                        if w.normalized_title.contains(q) || w.aliases.iter().any(|a| a.contains(q))
                         {
                             1.0
                         } else {
@@ -179,9 +178,7 @@ impl CatalogStore {
             .iter()
             .filter(|c| match chapter {
                 None => true,
-                Some(ch) => c
-                    .chapter_number
-                    .map_or(false, |cn| (cn - ch).abs() < 0.001),
+                Some(ch) => c.chapter_number.map_or(false, |cn| (cn - ch).abs() < 0.001),
             })
             .cloned()
             .collect();

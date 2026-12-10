@@ -5,21 +5,85 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  api:
-    name: Rust API (cargo test)
+  # Fail-open change detection (inspired by pingdotgg/t3code):
+  # editing apps/landing does not run Rust cargo test or apps/web build.
+  changes:
+    name: Detect affected packages
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run_api: ${{ steps.detect.outputs.run_api }}
+      run_web: ${{ steps.detect.outputs.run_web }}
+      run_landing: ${{ steps.detect.outputs.run_landing }}
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - id: detect
+        name: Map changed files to workspace jobs
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" != "pull_request" ]; then
+            echo "run_api=true" >> "$GITHUB_OUTPUT"
+            echo "run_web=true" >> "$GITHUB_OUTPUT"
+            echo "run_landing=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          CHANGED="$(git diff --name-only HEAD^1 HEAD || true)"
+          if [ -z "$CHANGED" ] || printf '%s\n' "$CHANGED" | grep -qE '^(\.github/workflows/ci\.yml|docker-compose\.yml)'; then
+            echo "run_api=true" >> "$GITHUB_OUTPUT"
+            echo "run_web=true" >> "$GITHUB_OUTPUT"
+            echo "run_landing=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          printf '%s\n' "$CHANGED" | grep -q '^services/api/' && echo "run_api=true" >> "$GITHUB_OUTPUT" || echo "run_api=false" >> "$GITHUB_OUTPUT"
+          printf '%s\n' "$CHANGED" | grep -q '^apps/web/' && echo "run_web=true" >> "$GITHUB_OUTPUT" || echo "run_web=false" >> "$GITHUB_OUTPUT"
+          printf '%s\n' "$CHANGED" | grep -q '^apps/landing/' && echo "run_landing=true" >> "$GITHUB_OUTPUT" || echo "run_landing=false" >> "$GITHUB_OUTPUT"
+
+  api:
+    name: Rust API (fmt & cargo test)
+    needs: changes
+    if: needs.changes.outputs.run_api == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: services/api
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/bin/
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            services/api/target/
+          key: ${{ runner.os }}-cargo-${{ hashFiles('services/api/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-
+      - run: cargo fmt --check
       - run: cargo test
 
   web:
-    name: Web App (npm run build)
+    name: Web App (build & typecheck)
+    needs: changes
+    if: needs.changes.outputs.run_web == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: apps/web
@@ -28,5 +92,37 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - run: npm install
+          cache: "npm"
+          cache-dependency-path: apps/web/package-lock.json
+      - run: npm ci
       - run: npm run build
+
+  landing:
+    name: Landing Page (JS syntax check)
+    needs: changes
+    if: needs.changes.outputs.run_landing == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: node --check apps/landing/app.js
+
+  ci:
+    name: CI
+    needs: [changes, api, web, landing]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify required jobs
+        shell: bash
+        run: |
+          for res in "${{ needs.changes.result }}" "${{ needs.api.result }}" "${{ needs.web.result }}" "${{ needs.landing.result }}"; do
+            if [ "$res" != "success" ] && [ "$res" != "skipped" ]; then
+              echo "::error::CI failed (changes=${{ needs.changes.result }}, api=${{ needs.api.result }}, web=${{ needs.web.result }}, landing=${{ needs.landing.result }})"
+              exit 1
+            fi
+          done
