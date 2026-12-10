@@ -5,10 +5,19 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use uuid::Uuid;
 
 use crate::models::{
-    CommentRecord, PostCommentRequest, RateRequest, WireExternalIds, WorkResolveRequest,
-    WorkSummary,
+    CatalogStatsResponse, CommentRecord, PostCommentRequest, RateRequest, ReviewRecord,
+    WireExternalIds, WorkResolveRequest, WorkSummary,
 };
 use crate::normalize::{normalize_text, trigram_similarity};
+use crate::pg_store::PgCatalogStore;
+
+#[derive(Debug, Clone)]
+struct RatingEntry {
+    author_handle: String,
+    stars: u8,
+    review: Option<String>,
+    updated_at_ms: i64,
+}
 
 #[derive(Debug, Clone)]
 struct WorkRecord {
@@ -18,7 +27,7 @@ struct WorkRecord {
     normalized_author: Option<String>,
     external_ids: WireExternalIds,
     aliases: Vec<String>,
-    ratings: HashMap<String, (u8, Option<String>)>,
+    ratings: HashMap<String, RatingEntry>,
     comments: Vec<CommentRecord>,
 }
 
@@ -39,9 +48,6 @@ impl CatalogStore {
         }
     }
 
-    /// Resolves an existing canonical work via external tracker IDs, exact normalized title, or
-    /// trigram similarity (>= 0.84, or >= 0.72 with matching author). Creates a new canonical work
-    /// automatically when no duplicate exists (self-building catalog).
     pub fn resolve_or_create(
         &self,
         req: WorkResolveRequest,
@@ -159,15 +165,50 @@ impl CatalogStore {
         &self,
         work_id: &str,
         user_sub: &str,
+        author_handle: &str,
         req: RateRequest,
     ) -> Option<WorkSummary> {
         let stars = req.stars.clamp(1, 5);
+        let review = req
+            .review
+            .map(|r| r.trim().chars().take(2000).collect::<String>())
+            .filter(|r| !r.is_empty());
         let mut guard = self.works.write().expect("catalog lock");
         let record = guard.get_mut(work_id)?;
-        record
-            .ratings
-            .insert(user_sub.to_string(), (stars, req.review));
+        record.ratings.insert(
+            user_sub.to_string(),
+            RatingEntry {
+                author_handle: author_handle.to_string(),
+                stars,
+                review,
+                updated_at_ms: now_ms(),
+            },
+        );
         Some(summarize(record, Some(user_sub)))
+    }
+
+    pub fn list_reviews(&self, work_id: &str) -> Option<Vec<ReviewRecord>> {
+        let guard = self.works.read().expect("catalog lock");
+        let record = guard.get(work_id)?;
+        let mut list: Vec<ReviewRecord> = record
+            .ratings
+            .values()
+            .filter_map(|r| {
+                let text = r.review.as_ref()?.trim();
+                if text.is_empty() {
+                    return None;
+                }
+                Some(ReviewRecord {
+                    work_id: work_id.to_string(),
+                    author_handle: r.author_handle.clone(),
+                    stars: r.stars,
+                    review: text.to_string(),
+                    updated_at_ms: r.updated_at_ms,
+                })
+            })
+            .collect();
+        list.sort_by(|a, b| b.updated_at_ms.cmp(&a.updated_at_ms));
+        Some(list)
     }
 
     pub fn list_comments(&self, work_id: &str, chapter: Option<f64>) -> Option<Vec<CommentRecord>> {
@@ -210,6 +251,121 @@ impl CatalogStore {
         record.comments.push(comment.clone());
         Some(comment)
     }
+
+    pub fn stats(&self) -> CatalogStatsResponse {
+        let guard = self.works.read().expect("catalog lock");
+        let work_count = guard.len();
+        let rating_count: usize = guard.values().map(|w| w.ratings.len()).sum();
+        let comment_count: usize = guard.values().map(|w| w.comments.len()).sum();
+        CatalogStatsResponse {
+            work_count,
+            rating_count,
+            comment_count,
+            storage_backend: "memory".to_string(),
+        }
+    }
+}
+
+pub enum CatalogBackend {
+    Memory(CatalogStore),
+    Postgres(PgCatalogStore),
+}
+
+impl CatalogBackend {
+    pub fn memory() -> Self {
+        Self::Memory(CatalogStore::new())
+    }
+
+    pub fn postgres(pg: PgCatalogStore) -> Self {
+        Self::Postgres(pg)
+    }
+
+    pub async fn resolve_or_create(
+        &self,
+        req: WorkResolveRequest,
+        viewer_sub: Option<&str>,
+    ) -> Result<WorkSummary, sqlx::Error> {
+        match self {
+            Self::Memory(s) => Ok(s.resolve_or_create(req, viewer_sub)),
+            Self::Postgres(pg) => pg.resolve_or_create(req, viewer_sub).await,
+        }
+    }
+
+    pub async fn list_works(
+        &self,
+        query: Option<&str>,
+        viewer_sub: Option<&str>,
+    ) -> Result<Vec<WorkSummary>, sqlx::Error> {
+        match self {
+            Self::Memory(s) => Ok(s.list_works(query, viewer_sub)),
+            Self::Postgres(pg) => pg.list_works(query, viewer_sub).await,
+        }
+    }
+
+    pub async fn get_work(
+        &self,
+        work_id: &str,
+        viewer_sub: Option<&str>,
+    ) -> Result<Option<WorkSummary>, sqlx::Error> {
+        match self {
+            Self::Memory(s) => Ok(s.get_work(work_id, viewer_sub)),
+            Self::Postgres(pg) => pg.get_work(work_id, viewer_sub).await,
+        }
+    }
+
+    pub async fn rate_work(
+        &self,
+        work_id: &str,
+        user_sub: &str,
+        author_handle: &str,
+        req: RateRequest,
+    ) -> Result<Option<WorkSummary>, sqlx::Error> {
+        match self {
+            Self::Memory(s) => Ok(s.rate_work(work_id, user_sub, author_handle, req)),
+            Self::Postgres(pg) => pg.rate_work(work_id, user_sub, req).await,
+        }
+    }
+
+    pub async fn list_reviews(
+        &self,
+        work_id: &str,
+    ) -> Result<Option<Vec<ReviewRecord>>, sqlx::Error> {
+        match self {
+            Self::Memory(s) => Ok(s.list_reviews(work_id)),
+            Self::Postgres(pg) => pg.list_reviews(work_id).await,
+        }
+    }
+
+    pub async fn list_comments(
+        &self,
+        work_id: &str,
+        chapter: Option<f64>,
+    ) -> Result<Option<Vec<CommentRecord>>, sqlx::Error> {
+        match self {
+            Self::Memory(s) => Ok(s.list_comments(work_id, chapter)),
+            Self::Postgres(pg) => pg.list_comments(work_id, chapter).await,
+        }
+    }
+
+    pub async fn add_comment(
+        &self,
+        work_id: &str,
+        user_sub: &str,
+        author_handle: &str,
+        req: PostCommentRequest,
+    ) -> Result<Option<CommentRecord>, sqlx::Error> {
+        match self {
+            Self::Memory(s) => Ok(s.add_comment(work_id, author_handle, req)),
+            Self::Postgres(pg) => pg.add_comment(work_id, user_sub, author_handle, req).await,
+        }
+    }
+
+    pub async fn stats(&self) -> Result<CatalogStatsResponse, sqlx::Error> {
+        match self {
+            Self::Memory(s) => Ok(s.stats()),
+            Self::Postgres(pg) => pg.stats().await,
+        }
+    }
 }
 
 fn external_ids_match(a: &WireExternalIds, b: &WireExternalIds) -> bool {
@@ -243,10 +399,10 @@ fn summarize(record: &WorkRecord, viewer_sub: Option<&str>) -> WorkSummary {
     let average_rating = if rating_count == 0 {
         0.0
     } else {
-        let sum: u64 = record.ratings.values().map(|(s, _)| *s as u64).sum();
+        let sum: u64 = record.ratings.values().map(|r| r.stars as u64).sum();
         ((sum as f64 / rating_count as f64) * 10.0).round() / 10.0
     };
-    let user_rating = viewer_sub.and_then(|sub| record.ratings.get(sub).map(|(s, _)| *s));
+    let user_rating = viewer_sub.and_then(|sub| record.ratings.get(sub).map(|r| r.stars));
     WorkSummary {
         work_id: record.work_id.clone(),
         canonical_title: record.canonical_title.clone(),

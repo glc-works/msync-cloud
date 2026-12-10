@@ -46,6 +46,22 @@ pub struct WorkListResponse {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct ReviewRecord {
+    pub work_id: String,
+    pub author_handle: String,
+    pub stars: u8,
+    pub review: String,
+    pub updated_at_ms: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewsResponse {
+    pub reviews: Vec<ReviewRecord>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct CommentRecord {
     pub id: String,
     pub work_id: String,
@@ -60,6 +76,15 @@ pub struct CommentRecord {
 #[serde(rename_all = "camelCase")]
 pub struct CommentsResponse {
     pub comments: Vec<CommentRecord>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogStatsResponse {
+    pub work_count: usize,
+    pub rating_count: usize,
+    pub comment_count: usize,
+    pub storage_backend: String,
 }
 
 #[derive(Debug, Clone, Deserialize)]

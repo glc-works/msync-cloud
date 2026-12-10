@@ -1,5 +1,7 @@
+mod auth;
 mod models;
 mod normalize;
+mod pg_store;
 mod routes;
 mod store;
 
@@ -8,8 +10,10 @@ use std::sync::Arc;
 
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
+use crate::auth::{AuthVerifier, OidcConfig};
+use crate::pg_store::PgCatalogStore;
 use crate::routes::{build_router, AppState};
-use crate::store::CatalogStore;
+use crate::store::CatalogBackend;
 
 #[tokio::main]
 async fn main() {
@@ -27,8 +31,33 @@ async fn main() {
         .unwrap_or(8080);
     let addr = SocketAddr::from(([0, 0, 0, 0], port));
 
+    let backend = match std::env::var("DATABASE_URL")
+        .ok()
+        .filter(|s| !s.trim().is_empty())
+    {
+        Some(url) => {
+            tracing::info!("Connecting to PostgreSQL catalog backend...");
+            let pg = PgCatalogStore::connect(&url)
+                .await
+                .expect("connect PostgreSQL and run migrations");
+            CatalogBackend::postgres(pg)
+        }
+        None => {
+            tracing::warn!("DATABASE_URL not set; running with ephemeral in-memory catalog store");
+            CatalogBackend::memory()
+        }
+    };
+
+    let oidc_cfg = OidcConfig::from_env();
+    tracing::info!(
+        jwks_configured = oidc_cfg.jwks_url.is_some(),
+        dev_bearer_allowed = oidc_cfg.allow_dev_bearer,
+        "Configured authentication verifier"
+    );
+
     let state = AppState {
-        store: Arc::new(CatalogStore::new()),
+        store: Arc::new(backend),
+        auth: AuthVerifier::new(oidc_cfg),
     };
     let app = build_router(state);
 

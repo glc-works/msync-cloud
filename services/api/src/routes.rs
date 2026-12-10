@@ -9,15 +9,17 @@ use axum::{
 use serde::Deserialize;
 use tower_http::cors::{Any, CorsLayer};
 
+use crate::auth::AuthVerifier;
 use crate::models::{
-    CommentRecord, CommentsResponse, PostCommentRequest, RateRequest, WorkListResponse,
-    WorkResolveRequest, WorkSummary,
+    CatalogStatsResponse, CommentRecord, CommentsResponse, PostCommentRequest, RateRequest,
+    ReviewsResponse, WorkListResponse, WorkResolveRequest, WorkSummary,
 };
-use crate::store::CatalogStore;
+use crate::store::CatalogBackend;
 
 #[derive(Clone)]
 pub struct AppState {
-    pub store: Arc<CatalogStore>,
+    pub store: Arc<CatalogBackend>,
+    pub auth: AuthVerifier,
 }
 
 #[derive(Debug, Deserialize)]
@@ -38,10 +40,12 @@ pub fn build_router(state: AppState) -> Router {
 
     Router::new()
         .route("/health", get(health))
+        .route("/v1/stats", get(get_stats))
         .route("/v1/works", get(list_works))
         .route("/v1/works/resolve", post(resolve_work))
         .route("/v1/works/{work_id}", get(get_work))
         .route("/v1/works/{work_id}/rating", put(rate_work))
+        .route("/v1/works/{work_id}/reviews", get(list_reviews))
         .route(
             "/v1/works/{work_id}/comments",
             get(list_comments).post(post_comment),
@@ -50,24 +54,42 @@ pub fn build_router(state: AppState) -> Router {
         .with_state(state)
 }
 
-async fn health() -> Json<serde_json::Value> {
+async fn health(State(state): State<AppState>) -> Json<serde_json::Value> {
+    let backend = match state.store.as_ref() {
+        CatalogBackend::Memory(_) => "memory",
+        CatalogBackend::Postgres(_) => "postgres",
+    };
     Json(serde_json::json!({
         "status": "ok",
         "service": "msync-cloud-api",
+        "storage": backend,
         "hostsChapters": false
     }))
+}
+
+async fn get_stats(
+    State(state): State<AppState>,
+) -> Result<Json<CatalogStatsResponse>, StatusCode> {
+    state
+        .store
+        .stats()
+        .await
+        .map(Json)
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)
 }
 
 async fn list_works(
     State(state): State<AppState>,
     headers: HeaderMap,
     Query(query): Query<ListWorksQuery>,
-) -> Json<WorkListResponse> {
-    let viewer = extract_actor_sub(&headers);
+) -> Result<Json<WorkListResponse>, StatusCode> {
+    let viewer = state.auth.authenticate(&headers).await;
     let works = state
         .store
-        .list_works(query.q.as_deref(), viewer.as_deref());
-    Json(WorkListResponse { works })
+        .list_works(query.q.as_deref(), viewer.as_ref().map(|v| v.sub.as_str()))
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    Ok(Json(WorkListResponse { works }))
 }
 
 async fn resolve_work(
@@ -78,8 +100,12 @@ async fn resolve_work(
     if req.title.trim().is_empty() {
         return Err(StatusCode::BAD_REQUEST);
     }
-    let viewer = extract_actor_sub(&headers);
-    let summary = state.store.resolve_or_create(req, viewer.as_deref());
+    let viewer = state.auth.authenticate(&headers).await;
+    let summary = state
+        .store
+        .resolve_or_create(req, viewer.as_ref().map(|v| v.sub.as_str()))
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     Ok(Json(summary))
 }
 
@@ -88,10 +114,12 @@ async fn get_work(
     headers: HeaderMap,
     Path(work_id): Path<String>,
 ) -> Result<Json<WorkSummary>, StatusCode> {
-    let viewer = extract_actor_sub(&headers);
+    let viewer = state.auth.authenticate(&headers).await;
     state
         .store
-        .get_work(&work_id, viewer.as_deref())
+        .get_work(&work_id, viewer.as_ref().map(|v| v.sub.as_str()))
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
         .map(Json)
         .ok_or(StatusCode::NOT_FOUND)
 }
@@ -102,11 +130,30 @@ async fn rate_work(
     Path(work_id): Path<String>,
     Json(req): Json<RateRequest>,
 ) -> Result<Json<WorkSummary>, StatusCode> {
-    let user_sub = extract_actor_sub(&headers).ok_or(StatusCode::UNAUTHORIZED)?;
+    let actor = state
+        .auth
+        .authenticate(&headers)
+        .await
+        .ok_or(StatusCode::UNAUTHORIZED)?;
     state
         .store
-        .rate_work(&work_id, &user_sub, req)
+        .rate_work(&work_id, &actor.sub, &actor.handle, req)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
         .map(Json)
+        .ok_or(StatusCode::NOT_FOUND)
+}
+
+async fn list_reviews(
+    State(state): State<AppState>,
+    Path(work_id): Path<String>,
+) -> Result<Json<ReviewsResponse>, StatusCode> {
+    state
+        .store
+        .list_reviews(&work_id)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+        .map(|reviews| Json(ReviewsResponse { reviews }))
         .ok_or(StatusCode::NOT_FOUND)
 }
 
@@ -118,6 +165,8 @@ async fn list_comments(
     state
         .store
         .list_comments(&work_id, query.chapter)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
         .map(|comments| Json(CommentsResponse { comments }))
         .ok_or(StatusCode::NOT_FOUND)
 }
@@ -128,43 +177,34 @@ async fn post_comment(
     Path(work_id): Path<String>,
     Json(req): Json<PostCommentRequest>,
 ) -> Result<(StatusCode, Json<CommentRecord>), StatusCode> {
-    let user_sub = extract_actor_sub(&headers).ok_or(StatusCode::UNAUTHORIZED)?;
-    let handle = format!("reader_{}", &user_sub[..user_sub.len().min(8)]);
+    let actor = state
+        .auth
+        .authenticate(&headers)
+        .await
+        .ok_or(StatusCode::UNAUTHORIZED)?;
     state
         .store
-        .add_comment(&work_id, &handle, req)
+        .add_comment(&work_id, &actor.sub, &actor.handle, req)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
         .map(|c| (StatusCode::CREATED, Json(c)))
         .ok_or(StatusCode::BAD_REQUEST)
-}
-
-/// Extracts a stable pseudonymous actor key from an Authorization Bearer token.
-/// Production deployments verify GLC OIDC JWT signatures against JWKS at the gateway/middleware.
-fn extract_actor_sub(headers: &HeaderMap) -> Option<String> {
-    let auth = headers.get("authorization")?.to_str().ok()?;
-    let token = auth.strip_prefix("Bearer ")?.trim();
-    if token.len() < 8 {
-        return None;
-    }
-    let mut hash: u64 = 0xcbf29ce484222325;
-    for b in token.as_bytes() {
-        hash ^= *b as u64;
-        hash = hash.wrapping_mul(0x100000001b3);
-    }
-    Some(format!("{hash:016x}"))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::auth::OidcConfig;
     use axum::body::Body;
     use axum::http::Request;
     use http_body_util::BodyExt;
     use tower::ServiceExt;
 
     #[tokio::test]
-    async fn deduplicates_works_and_handles_ratings_and_chapter_comments() {
+    async fn deduplicates_works_and_handles_ratings_reviews_stats_and_comments() {
         let app = build_router(AppState {
-            store: Arc::new(CatalogStore::new()),
+            store: Arc::new(CatalogBackend::memory()),
+            auth: AuthVerifier::new(OidcConfig::dev_only()),
         });
 
         let resolve_1 = Request::builder()
@@ -186,10 +226,9 @@ mod tests {
             .unwrap();
         let resp1 = app.clone().oneshot(resolve_1).await.unwrap();
         assert_eq!(resp1.status(), StatusCode::OK);
-        let bytes1 = resp1.into_body().collect().await.unwrap().to_bytes();
-        let work1: WorkSummary = serde_json::from_slice(&bytes1).unwrap();
+        let work1: WorkSummary =
+            serde_json::from_slice(&resp1.into_body().collect().await.unwrap().to_bytes()).unwrap();
 
-        // Second source with alternate title formatting & same AniList ID resolves to same canonical work
         let resolve_2 = Request::builder()
             .method("POST")
             .uri("/v1/works/resolve")
@@ -208,8 +247,8 @@ mod tests {
             ))
             .unwrap();
         let resp2 = app.clone().oneshot(resolve_2).await.unwrap();
-        let bytes2 = resp2.into_body().collect().await.unwrap().to_bytes();
-        let work2: WorkSummary = serde_json::from_slice(&bytes2).unwrap();
+        let work2: WorkSummary =
+            serde_json::from_slice(&resp2.into_body().collect().await.unwrap().to_bytes()).unwrap();
         assert_eq!(work1.work_id, work2.work_id);
 
         // Unauthenticated rating is rejected
@@ -224,7 +263,7 @@ mod tests {
             StatusCode::UNAUTHORIZED
         );
 
-        // Authenticated rating + spoiler-tagged chapter comment succeed
+        // Authenticated rating + review + chapter comment succeed
         let rate_req = Request::builder()
             .method("PUT")
             .uri(format!("/v1/works/{}/rating", work1.work_id))
@@ -239,6 +278,18 @@ mod tests {
                 .unwrap();
         assert_eq!(rated.average_rating, 5.0);
         assert_eq!(rated.rating_count, 1);
+
+        let rev_req = Request::builder()
+            .method("GET")
+            .uri(format!("/v1/works/{}/reviews", work1.work_id))
+            .body(Body::empty())
+            .unwrap();
+        let rev_resp = app.clone().oneshot(rev_req).await.unwrap();
+        let reviews: ReviewsResponse =
+            serde_json::from_slice(&rev_resp.into_body().collect().await.unwrap().to_bytes())
+                .unwrap();
+        assert_eq!(reviews.reviews.len(), 1);
+        assert_eq!(reviews.reviews[0].review, "Incredible art");
 
         let comment_req = Request::builder()
             .method("POST")
@@ -269,5 +320,48 @@ mod tests {
         .unwrap();
         assert_eq!(fetched.comments.len(), 1);
         assert!(fetched.comments[0].is_spoiler);
+
+        let stats_resp = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("GET")
+                    .uri("/v1/stats")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let stats: CatalogStatsResponse =
+            serde_json::from_slice(&stats_resp.into_body().collect().await.unwrap().to_bytes())
+                .unwrap();
+        assert_eq!(stats.work_count, 1);
+        assert_eq!(stats.rating_count, 1);
+        assert_eq!(stats.comment_count, 1);
+    }
+
+    #[tokio::test]
+    async fn strict_oidc_mode_rejects_unsigned_dev_tokens() {
+        let strict_cfg = OidcConfig {
+            jwks_url: Some("https://accounts.example.invalid/.well-known/jwks.json".into()),
+            issuer: Some("https://accounts.example.invalid".into()),
+            audience: None,
+            allow_dev_bearer: false,
+        };
+        let app = build_router(AppState {
+            store: Arc::new(CatalogBackend::memory()),
+            auth: AuthVerifier::new(strict_cfg),
+        });
+        let req = Request::builder()
+            .method("PUT")
+            .uri("/v1/works/wrk_missing/rating")
+            .header("content-type", "application/json")
+            .header("authorization", "Bearer not_a_valid_jwt_token")
+            .body(Body::from(r#"{"stars":4}"#))
+            .unwrap();
+        assert_eq!(
+            app.oneshot(req).await.unwrap().status(),
+            StatusCode::UNAUTHORIZED
+        );
     }
 }
