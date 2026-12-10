@@ -1,0 +1,15 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: msync
+      POSTGRES_PASSWORD: msync_dev_password
+      POSTGRES_DB: msync_cloud
+    ports:
+      - "5432:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      - ./services/api/migrations:/docker-entrypoint-initdb.d:ro
+
+volumes:
+  pg_data:

@@ -1,0 +1,371 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Mihon Sync — Baca Manga Mulus Lintas Perangkat</title>
+    <meta
+      name="description"
+      content="Unduh Mihon Sync untuk Android & Tablet. Fork Mihon dengan sinkronisasi multi-perangkat zero-server (GLC Drive, WebDAV, S3) dan migrasi source yang mulus."
+    />
+    <meta property="og:title" content="Mihon Sync — Multi-Device Manga Reader" />
+    <meta
+      property="og:description"
+      content="Sinkronisasi riwayat baca, halaman terakhir, pustaka, dan migrasi source tanpa server perantara. 100% kompatibel ekstensi Mihon."
+    />
+    <meta property="og:type" content="website" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="wrap header-inner">
+        <a class="brand" href="#">
+          <img src="./favicon.svg" alt="Mihon Sync" width="30" height="30" />
+          <span>Mihon Sync</span>
+        </a>
+        <nav class="header-actions" aria-label="Navigasi utama">
+          <a class="nav-link hide-mobile" href="#features" data-i18n="nav_features">Fitur</a>
+          <a class="nav-link hide-mobile" href="#guide" data-i18n="nav_guide">Cara Pasang</a>
+          <a class="nav-link hide-mobile" href="#releases" data-i18n="nav_releases">Rilis</a>
+          <button id="lang-toggle" class="ghost-btn" type="button" aria-label="Ganti bahasa">EN</button>
+          <button id="theme-toggle" class="ghost-btn" type="button" aria-label="Ganti tema">Dark</button>
+        </nav>
+      </div>
+    </header>
+
+    <main>
+      <section class="hero">
+        <div class="wrap hero-grid">
+          <div>
+            <p class="eyebrow" data-i18n="eyebrow">Android Phone &amp; Tablet · Fork Terisolasi Mihon</p>
+            <h1 data-i18n="hero_title">Baca manga mulus lintas perangkat.</h1>
+            <p class="lead" data-i18n="hero_lead">
+              Sinkronisasi riwayat baca, posisi halaman, pustaka, kategori, dan migrasi sumber otomatis langsung ke
+              GLC Drive, WebDAV, atau S3 milikmu—tanpa server perantara.
+            </p>
+            <div class="meta-strip">
+              <div><strong data-i18n="meta_ext_label">Ekstensi</strong>: <span data-i18n="meta_ext_val">100% kompatibel Mihon</span></div>
+              <div><strong data-i18n="meta_side_label">Instalasi</strong>: <span data-i18n="meta_side_val">Berdampingan (id.glcode.mihonsync)</span></div>
+              <div><strong data-i18n="meta_size_label">Delta Sync</strong>: <span data-i18n="meta_size_val">&lt; 2 KB per perubahan</span></div>
+            </div>
+          </div>
+
+          <aside class="download-panel" aria-label="Unduh Mihon Sync">
+            <div class="channel-switch" role="group" aria-label="Channel">
+              <button type="button" class="channel-btn" data-channel="stable" aria-pressed="true" data-i18n="ch_stable">Stable</button>
+              <button type="button" class="channel-btn" data-channel="nightly" aria-pressed="false" data-i18n="ch_nightly">Nightly</button>
+            </div>
+            <p id="channel-note" class="channel-note" data-i18n="ch_stable_note">Versi yang sudah diuji. Disarankan untuk dipakai sehari-hari.</p>
+            <p id="upgrade-note" class="upgrade-note" data-i18n="upgrade_note">
+              Dari v0.21.3-sync.1 atau sync.2? Copot dulu aplikasinya, lalu pasang versi ini: kunci tanda tangan berubah, jadi
+              Android menolak pembaruan langsung. Data yang sudah tersinkron kembali setelah login lagi.
+            </p>
+            <div class="release-top">
+              <span id="release-version" class="release-version">v0.21.3-sync.3 · Rilis stabil</span>
+              <span id="release-date" class="release-date" data-i18n="loading_date">Memuat rilis terbaru…</span>
+            </div>
+
+            <a
+              id="btn-download-primary"
+              class="btn-primary"
+              href="https://github.com/glc-works/mihon-sync/releases/download/v0.21.3-sync.3/mihon-sync-v0.21.3-sync.3-arm64-v8a.apk"
+            >
+              <span class="btn-primary-meta">
+                <span data-i18n="dl_primary_title">Unduh APK (ARM64)</span>
+                <span id="btn-download-primary-sub" class="btn-primary-sub">
+                  Direkomendasikan untuk mayoritas HP &amp; tablet Android · ~35 MB
+                </span>
+              </span>
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path
+                  d="M12 4V15M12 15L7 10M12 15L17 10M5 19H19"
+                  stroke="currentColor"
+                  stroke-width="2.2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+            </a>
+
+            <div class="secondary-downloads">
+              <a
+                id="btn-download-universal"
+                class="btn-secondary"
+                href="https://github.com/glc-works/mihon-sync/releases/download/v0.21.3-sync.3/mihon-sync-v0.21.3-sync.3-universal.apk"
+              >
+                <strong data-i18n="dl_universal_title">Universal APK</strong>
+                <span id="btn-download-universal-sub" data-i18n="dl_universal_sub">Semua arsitektur CPU</span>
+              </a>
+              <a
+                id="btn-release-github"
+                class="btn-secondary"
+                href="https://github.com/glc-works/mihon-sync/releases"
+                target="_blank"
+                rel="noopener"
+              >
+                <strong data-i18n="dl_github_title">Halaman Rilis</strong>
+                <span data-i18n="dl_github_sub">Semua berkas di GitHub</span>
+              </a>
+            </div>
+
+            <div class="apk-facts">
+              <div class="apk-fact-row">
+                <span data-i18n="fact_package">Package ID</span>
+                <code id="package-id">id.glcode.mihonsync</code>
+              </div>
+              <div class="apk-fact-row">
+                <span data-i18n="fact_android">Minimal Android</span>
+                <code>Android 8.0+ (API 26)</code>
+              </div>
+              <div class="apk-fact-row">
+                <span data-i18n="fact_client">Login 1-Klik</span>
+                <code data-i18n="fact_client_val">Akun GLC + WebDAV / S3</code>
+              </div>
+            </div>
+
+            <div class="obtainium-row">
+              <span data-i18n="obtainium_label">Update otomatis via Obtainium:</span>
+              <button id="copy-repo-btn" class="copy-link" type="button" data-i18n="copy_repo">Salin URL Repo</button>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <section id="features" class="section">
+        <div class="wrap">
+          <div class="section-head">
+            <h2 data-i18n="feat_heading">Dirancang agar terasa instan</h2>
+            <p class="section-sub" data-i18n="feat_sub">
+              Ringan di jaringan, aman terhadap konflik, dan tetap menjaga ekosistem Mihon.
+            </p>
+          </div>
+
+          <div class="feature-list">
+            <article class="feature-item">
+              <span class="feature-num">01</span>
+              <h3 data-i18n="f1_title">Zero-Server Per-Device Delta Log</h3>
+              <p data-i18n="f1_body">
+                Setiap perangkat hanya menulis ke foldernya sendiri di storage cloud. Nol race condition, delta gzip di
+                bawah 2 KB, dan compaction otomatis ke snapshot.
+              </p>
+            </article>
+
+            <article class="feature-item">
+              <span class="feature-num">02</span>
+              <h3 data-i18n="f2_title">1-Klik Akun GLC, Custom WebDAV, atau S3</h3>
+              <p data-i18n="f2_body">
+                Login cepat via OIDC PKCE ke Akun GLC langsung terhubung ke GLC Drive, atau gunakan server WebDAV dan
+                S3-compatible (R2/MinIO/AWS) milikmu sendiri.
+              </p>
+            </article>
+
+            <article class="feature-item">
+              <span class="feature-num">03</span>
+              <h3 data-i18n="f3_title">Migrasi Source Tanpa Hilang Jejak</h3>
+              <p data-i18n="f3_body">
+                Riwayat baca dan posisi halaman terakhir ikut dipindahkan, mendukung pencocokan chapter tanpa nomor
+                standar, serta mencegah source lama balik jadi zombie.
+              </p>
+            </article>
+
+            <article class="feature-item">
+              <span class="feature-num">04</span>
+              <h3 data-i18n="f4_title">Ekosistem Ekstensi &amp; Backup Tetap Utuh</h3>
+              <p data-i18n="f4_body">
+                Tidak mengubah :source-api, Cloudflare/NetworkHelper, maupun format backup .tachibk. Dapat dipasang
+                berdampingan dengan Mihon resmi tanpa menimpa data.
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section id="guide" class="section">
+        <div class="wrap">
+          <div class="section-head">
+            <h2 data-i18n="guide_heading">Mulai dalam 3 langkah</h2>
+            <p class="section-sub" data-i18n="guide_sub">Siap dipakai di HP dan tablet dalam kurang dari 2 menit.</p>
+          </div>
+
+          <div class="steps">
+            <article class="step">
+              <span class="step-index">1</span>
+              <h3 data-i18n="s1_title">Unduh &amp; Pasang APK</h3>
+              <p data-i18n="s1_body">
+                Ketuk tombol Unduh APK (ARM64), lalu izinkan instalasi aplikasi dari browser. Aplikasi muncul sebagai
+                Mihon Sync.
+              </p>
+            </article>
+
+            <article class="step">
+              <span class="step-index">2</span>
+              <h3 data-i18n="s2_title">Masuk dengan Akun GLC</h3>
+              <p data-i18n="s2_body">
+                Buka Settings → Cloud Sync → ketuk Sign in with GLC Account (atau pilih Custom WebDAV / S3 jika memakai
+                storage sendiri).
+              </p>
+            </article>
+
+            <article class="step">
+              <span class="step-index">3</span>
+              <h3 data-i18n="s3_title">Lanjut Baca di Perangkat Lain</h3>
+              <p data-i18n="s3_body">
+                Pasang Mihon Sync di tablet atau HP kedua dengan akun yang sama. Pustaka, kategori, riwayat baca, dan
+                halaman terakhir langsung tersinkron.
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section id="releases" class="section">
+        <div class="wrap">
+          <div class="section-head">
+            <h2 data-i18n="rel_heading">Catatan Rilis Terbaru</h2>
+            <p class="section-sub" data-i18n="rel_sub">Diambil otomatis dari rilis terbaru GitHub.</p>
+          </div>
+
+          <div class="release-notes-box">
+            <ul class="release-notes-list">
+              <li>
+                <strong>Multi-Device Delta Sync</strong>: Riwayat baca + anti-zombie tombstone, progres chapter
+                (termasuk posisi halaman tengah chapter dengan debounce), pustaka &amp; kategori, serta extension repos.
+              </li>
+              <li>
+                <strong>1-Klik Login Akun GLC → GLC Drive</strong>: OIDC PKCE dengan pemilihan mailbox otomatis &amp;
+                pencabutan token saat disconnect, plus dukungan Custom WebDAV dan Custom S3 (SigV4).
+              </li>
+              <li>
+                <strong>Migrasi Source Mulus</strong>: Memindahkan riwayat baca &amp; <code>last_page_read</code>,
+                fallback judul untuk chapter tanpa nomor standar/oneshot, dan event atomik <code>MANGA_MIGRATED</code>.
+              </li>
+            </ul>
+            <div id="all-assets" class="all-assets"></div>
+          </div>
+        </div>
+      </section>
+
+      <section id="migrate" class="section">
+        <div class="wrap">
+          <div class="section-head">
+            <h2 data-i18n="mig_heading">Pindah dari Mihon Resmi</h2>
+            <p class="section-sub" data-i18n="mig_sub">
+              Semua pustaka, kategori, riwayat baca, progress halaman, dan extension repo ikut terbawa utuh.
+            </p>
+          </div>
+          <div class="steps">
+            <article class="step">
+              <span class="step-index">1</span>
+              <h3 data-i18n="m1_title">Buat Backup di Mihon Lama</h3>
+              <p data-i18n="m1_body">
+                Di Mihon resmi, buka More → Data and storage → Create backup (atau gunakan file terbaru di folder
+                <code>autobackup</code>).
+              </p>
+            </article>
+            <article class="step">
+              <span class="step-index">2</span>
+              <h3 data-i18n="m2_title">Ketuk 1 Tombol Migrasi</h3>
+              <p data-i18n="m2_body">
+                Buka Mihon Sync → saat onboarding atau di Settings → Cloud Sync, ketuk
+                <strong>Migrasi dari Mihon (.tachibk)</strong> dan pilih file backup tadi.
+              </p>
+            </article>
+            <article class="step">
+              <span class="step-index">3</span>
+              <h3 data-i18n="m3_title">Otomatis Naik ke Cloud</h3>
+              <p data-i18n="m3_body">
+                Begitu restore selesai, Mihon Sync otomatis mengunggah seluruh data hasil impor ke GLC Drive / WebDAV /
+                S3 sehingga HP &amp; tablet lain langsung ikut tersinkron.
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section id="faq" class="section">
+        <div class="wrap">
+          <div class="section-head">
+            <h2 data-i18n="faq_heading">Bantuan &amp; Troubleshooting</h2>
+            <p class="section-sub" data-i18n="faq_sub">Jawaban cepat untuk storage, Cloudflare, tracking, dan pembaruan.</p>
+          </div>
+          <div class="feature-list">
+            <article class="feature-item">
+              <span class="feature-num">FAQ 01</span>
+              <h3 data-i18n="faq1_title">Apakah aman dipasang bareng Mihon asli?</h3>
+              <p data-i18n="faq1_body">
+                Ya. Mihon Sync memakai package ID <code>id.glcode.mihonsync</code> dengan ikon &amp; database terpisah,
+                sehingga tidak akan menimpa aplikasi atau data Mihon resmi (<code>app.mihon</code>).
+              </p>
+            </article>
+            <article class="feature-item">
+              <span class="feature-num">FAQ 02</span>
+              <h3 data-i18n="faq2_title">Cloudflare / halaman sumber tidak termuat?</h3>
+              <p data-i18n="faq2_body">
+                Buka halaman manga → ketuk ikon WebView (globe) di kanan atas untuk menyelesaikan verifikasi browser,
+                lalu kembali ke Mihon Sync dan muat ulang daftar chapter.
+              </p>
+            </article>
+            <article class="feature-item">
+              <span class="feature-num">FAQ 03</span>
+              <h3 data-i18n="faq3_title">Bagaimana cara kerja Tracking &amp; Sync?</h3>
+              <p data-i18n="faq3_body">
+                Tracker (AniList, MAL, MangaUpdates, dll.) berjalan seperti biasa. Cloud Sync menambahkan sinkronisasi
+                real-time untuk riwayat baca, posisi halaman tengah chapter, kategori, dan migrasi sumber antar perangkat.
+              </p>
+            </article>
+            <article class="feature-item">
+              <span class="feature-num">FAQ 04</span>
+              <h3 data-i18n="faq4_title">Peringatan bulk library update?</h3>
+              <p data-i18n="faq4_body">
+                Batasi kategori yang di-update otomatis di Settings → Library agar ekstensi sumber tidak terkena rate
+                limit atau blokir sementara.
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section id="privacy" class="section">
+        <div class="wrap">
+          <div class="section-head">
+            <h2 data-i18n="priv_heading">Privasi &amp; Keamanan</h2>
+            <p class="section-sub" data-i18n="priv_sub">Data bacamu tetap milikmu sepenuhnya.</p>
+          </div>
+          <div class="release-notes-box">
+            <ul class="release-notes-list">
+              <li data-i18n="priv_1">
+                <strong>Tanpa telemetri &amp; tanpa pelacak</strong>: Firebase Crashlytics/Analytics upstream dinonaktifkan pada build fork Mihon Sync.
+              </li>
+              <li data-i18n="priv_2">
+                <strong>Tanpa server sync perantara</strong>: Delta baca hanya dikirim langsung antara perangkatmu dan storage GLC Drive, WebDAV, atau S3 pilihanmu.
+              </li>
+              <li data-i18n="priv_3">
+                <strong>Kredensial terenkripsi di perangkat</strong>: Token perangkat dan kunci akses disimpan terenkripsi menggunakan AndroidKeyStore AES-256-GCM dan dapat dicabut kapan saja.
+              </li>
+            </ul>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="wrap footer-inner">
+        <span data-i18n="footer_note">Open source fork dari Mihon. Dibuat oleh GLC Works.</span>
+        <div class="footer-links">
+          <a href="https://github.com/glc-works/mihon-sync" target="_blank" rel="noopener">GitHub</a>
+          <a href="https://github.com/glc-works/mihon-sync/releases" target="_blank" rel="noopener">Releases</a>
+          <a href="https://account.glcode.id/developer" target="_blank" rel="noopener">GLC Developer</a>
+        </div>
+      </div>
+    </footer>
+
+    <script src="./app.js" defer></script>
+  </body>
+</html>

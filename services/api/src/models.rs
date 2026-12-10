@@ -1,0 +1,79 @@
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct WireExternalIds {
+    pub mal: Option<i64>,
+    pub anilist: Option<i64>,
+    pub mangaupdates: Option<String>,
+    pub mangadex: Option<String>,
+    pub kitsu: Option<i64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CanonicalWorkFingerprint {
+    pub normalized_title: String,
+    pub normalized_author: Option<String>,
+    pub external_ids: Option<WireExternalIds>,
+    pub canonical_tags: Option<Vec<String>>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkResolveRequest {
+    pub title: String,
+    pub author: Option<String>,
+    pub fingerprint: CanonicalWorkFingerprint,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkSummary {
+    pub work_id: String,
+    pub canonical_title: String,
+    pub average_rating: f64,
+    pub rating_count: usize,
+    pub comment_count: usize,
+    pub user_rating: Option<u8>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkListResponse {
+    pub works: Vec<WorkSummary>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CommentRecord {
+    pub id: String,
+    pub work_id: String,
+    pub chapter_number: Option<f64>,
+    pub author_handle: String,
+    pub body: String,
+    pub is_spoiler: bool,
+    pub created_at_ms: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CommentsResponse {
+    pub comments: Vec<CommentRecord>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RateRequest {
+    pub stars: u8,
+    pub review: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PostCommentRequest {
+    pub body: String,
+    pub chapter_number: Option<f64>,
+    #[serde(default)]
+    pub is_spoiler: bool,
+}
