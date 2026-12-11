@@ -1,0 +1,19 @@
+services/api/Dockerfile
+  s_effbc3e0c889a8::t_c3d44d34a68401 2
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0ebacc4e42991c09a8309790d5f8cae7414c32d5",
+  "prompts": {},
+  "sessions": {
+    "s_effbc3e0c889a8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a7a11dbb-47b3-4611-8627-c90981494760",
+        "model": "unknown"
+      },
+      "human_author": "Cid <308343041+convergenceID@users.noreply.github.com>"
+    }
+  }
+}
