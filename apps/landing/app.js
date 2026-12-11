@@ -378,7 +378,10 @@ function renderRelease(release) {
         const link = document.createElement("a");
         link.className = "asset-chip";
         link.href = asset.browser_download_url;
-        link.innerHTML = `${asset.name} <small>${formatBytes(asset.size)}</small>`;
+        link.append(document.createTextNode(`${asset.name} `));
+        const sizeEl = document.createElement("small");
+        sizeEl.textContent = formatBytes(asset.size);
+        link.append(sizeEl);
         assetsContainer.appendChild(link);
       });
   }

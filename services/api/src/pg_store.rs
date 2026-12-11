@@ -85,7 +85,8 @@ impl PgCatalogStore {
                 r#"
                 SELECT work_id
                 FROM canonical_works
-                WHERE similarity(normalized_title, $1) >= CASE
+                WHERE normalized_title % $1
+                  AND similarity(normalized_title, $1) >= CASE
                     WHEN $2::TEXT IS NOT NULL AND normalized_author = $2 THEN 0.72
                     ELSE 0.84
                 END
@@ -191,7 +192,7 @@ impl PgCatalogStore {
                 FROM canonical_works w
                 LEFT JOIN work_ratings r ON r.work_id = w.work_id
                 WHERE w.normalized_title LIKE '%' || $1 || '%'
-                   OR similarity(w.normalized_title, $1) >= 0.35
+                   OR (w.normalized_title % $1 AND similarity(w.normalized_title, $1) >= 0.35)
                    OR EXISTS (
                        SELECT 1 FROM work_aliases a
                        WHERE a.work_id = w.work_id AND a.normalized_alias LIKE '%' || $1 || '%'
@@ -262,6 +263,7 @@ impl PgCatalogStore {
         &self,
         work_id: &str,
         user_sub: &str,
+        author_handle: &str,
         req: RateRequest,
     ) -> Result<Option<WorkSummary>, sqlx::Error> {
         let exists: bool =
@@ -281,14 +283,15 @@ impl PgCatalogStore {
 
         sqlx::query(
             r#"
-            INSERT INTO work_ratings (work_id, user_sub, stars, review, updated_at_ms)
-            VALUES ($1, $2, $3, $4, $5)
+            INSERT INTO work_ratings (work_id, user_sub, author_handle, stars, review, updated_at_ms)
+            VALUES ($1, $2, $3, $4, $5, $6)
             ON CONFLICT (work_id, user_sub)
-            DO UPDATE SET stars = EXCLUDED.stars, review = EXCLUDED.review, updated_at_ms = EXCLUDED.updated_at_ms
+            DO UPDATE SET author_handle = EXCLUDED.author_handle, stars = EXCLUDED.stars, review = EXCLUDED.review, updated_at_ms = EXCLUDED.updated_at_ms
             "#,
         )
         .bind(work_id)
         .bind(user_sub)
+        .bind(author_handle)
         .bind(stars)
         .bind(review.as_deref())
         .bind(now_ms())
@@ -312,7 +315,7 @@ impl PgCatalogStore {
         }
         let rows = sqlx::query(
             r#"
-            SELECT work_id, user_sub, stars, review, updated_at_ms
+            SELECT work_id, user_sub, author_handle, stars, review, updated_at_ms
             FROM work_ratings
             WHERE work_id = $1 AND review IS NOT NULL AND review <> ''
             ORDER BY updated_at_ms DESC
@@ -327,10 +330,17 @@ impl PgCatalogStore {
             .into_iter()
             .map(|r| {
                 let sub: String = r.get("user_sub");
+                let stored_handle: String = r.get("author_handle");
+                let handle = if stored_handle.trim().is_empty() {
+                    let prefix: String = sub.chars().take(8).collect();
+                    format!("reader_{prefix}")
+                } else {
+                    stored_handle
+                };
                 let stars: i16 = r.get("stars");
                 ReviewRecord {
                     work_id: r.get("work_id"),
-                    author_handle: format!("reader_{}", &sub[..sub.len().min(8)]),
+                    author_handle: handle,
                     stars: stars.clamp(1, 5) as u8,
                     review: r.get("review"),
                     updated_at_ms: r.get("updated_at_ms"),
@@ -359,7 +369,8 @@ impl PgCatalogStore {
                 r#"
                 SELECT id, work_id, chapter_number, author_handle, body, is_spoiler, created_at_ms
                 FROM work_comments
-                WHERE work_id = $1 AND chapter_number IS NOT NULL AND ABS(chapter_number - $2) < 0.001
+                WHERE work_id = $1
+                  AND chapter_number BETWEEN ($2 - 0.001) AND ($2 + 0.001)
                 ORDER BY created_at_ms DESC
                 LIMIT 100
                 "#,

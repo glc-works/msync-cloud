@@ -18,6 +18,8 @@ CREATE TABLE IF NOT EXISTS canonical_works (
 
 CREATE INDEX IF NOT EXISTS idx_canonical_works_norm_title_trgm
     ON canonical_works USING GIN (normalized_title gin_trgm_ops);
+CREATE INDEX IF NOT EXISTS idx_canonical_works_norm_title_btree
+    ON canonical_works (normalized_title);
 
 CREATE TABLE IF NOT EXISTS work_aliases (
     id BIGSERIAL PRIMARY KEY,
@@ -29,15 +31,20 @@ CREATE TABLE IF NOT EXISTS work_aliases (
 
 CREATE INDEX IF NOT EXISTS idx_work_aliases_trgm
     ON work_aliases USING GIN (normalized_alias gin_trgm_ops);
+CREATE INDEX IF NOT EXISTS idx_work_aliases_norm_alias_btree
+    ON work_aliases (normalized_alias);
 
 CREATE TABLE IF NOT EXISTS work_ratings (
     work_id TEXT NOT NULL REFERENCES canonical_works(work_id) ON DELETE CASCADE,
     user_sub TEXT NOT NULL,
+    author_handle TEXT NOT NULL DEFAULT '',
     stars SMALLINT NOT NULL CHECK (stars >= 1 AND stars <= 5),
     review TEXT,
     updated_at_ms BIGINT NOT NULL,
     PRIMARY KEY (work_id, user_sub)
 );
+
+ALTER TABLE work_ratings ADD COLUMN IF NOT EXISTS author_handle TEXT NOT NULL DEFAULT '';
 
 CREATE TABLE IF NOT EXISTS work_comments (
     id TEXT PRIMARY KEY,
