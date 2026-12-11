@@ -19,7 +19,7 @@ const COPY = {
     ch_nightly_note: "Build harian terbaru untuk mencoba fitur baru. Terpasang sebagai aplikasi terpisah (id.glcode.mihonsync.debug).",
     ch_none: "Belum ada rilis di channel ini.",
     upgrade_note:
-      "Dari v0.21.3-sync.35 atau sync.2? Copot dulu aplikasinya, lalu pasang versi ini: kunci tanda tangan berubah, jadi Android menolak pembaruan langsung. Data yang sudah tersinkron kembali setelah login lagi.",
+      "Dari v0.21.3-sync.1 atau sync.2? Copot dulu aplikasinya, lalu pasang versi ini: kunci tanda tangan berubah, jadi Android menolak pembaruan langsung. Data yang sudah tersinkron kembali setelah login lagi.",
     nav_features: "Fitur",
     nav_guide: "Cara Pasang",
     nav_releases: "Rilis",
@@ -121,7 +121,7 @@ const COPY = {
     ch_nightly_note: "Latest daily build for trying new features. Installs as a separate app (id.glcode.mihonsync.debug).",
     ch_none: "No release in this channel yet.",
     upgrade_note:
-      "On v0.21.3-sync.35 or sync.2? Uninstall it first, then install this version: the signing key changed, so Android refuses to update in place. Synced data comes back after you sign in again.",
+      "On v0.21.3-sync.1 or sync.2? Uninstall it first, then install this version: the signing key changed, so Android refuses to update in place. Synced data comes back after you sign in again.",
     nav_features: "Features",
     nav_guide: "Install",
     nav_releases: "Releases",
