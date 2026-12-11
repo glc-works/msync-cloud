@@ -1,0 +1,45 @@
+# Production stack, deployed by Server Hub (compose project sh-msync).
+# POSTGRES_PASSWORD and TUNNEL_TOKEN are Server Hub secrets. No ports are published:
+# the only way in is the Cloudflare tunnel (msync-api.glcode.id -> http://api:8080).
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: msync
+      POSTGRES_DB: msync
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "msync", "-d", "msync"]
+      interval: 5s
+      retries: 20
+
+  api:
+    build: ../services/api
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://msync:${POSTGRES_PASSWORD}@db:5432/msync
+      CORS_ALLOWED_ORIGIN: https://msync.glcode.id
+    healthcheck:
+      # The runtime image has no curl; bash's /dev/tcp is enough.
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /health HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q '\"status\":\"ok\"' <&3"]
+      interval: 10s
+      retries: 6
+
+  tunnel:
+    image: cloudflare/cloudflared:2026.12.0
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?}
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  pgdata:
