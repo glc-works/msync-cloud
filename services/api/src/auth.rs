@@ -271,3 +271,59 @@ fn dev_actor_from_token(token: &str) -> ActorIdentity {
     let handle = format!("reader_{}", &sub[..8]);
     ActorIdentity { sub, handle }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::http::{header::AUTHORIZATION, HeaderValue};
+
+    #[tokio::test]
+    async fn auth_fails_closed_by_default_without_jwks() {
+        let verifier = AuthVerifier::new(OidcConfig {
+            jwks_url: None,
+            issuer: None,
+            audience: None,
+            allow_dev_bearer: false,
+        });
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            AUTHORIZATION,
+            HeaderValue::from_static("Bearer some-dev-token-1234"),
+        );
+        assert!(verifier.authenticate(&headers).await.is_none());
+    }
+
+    #[tokio::test]
+    async fn auth_accepts_case_insensitive_bearer_in_explicit_dev_mode() {
+        let verifier = AuthVerifier::new(OidcConfig::dev_only());
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            AUTHORIZATION,
+            HeaderValue::from_static("bearer local-token-9999"),
+        );
+        let actor = verifier.authenticate(&headers).await.expect("dev actor");
+        assert!(actor.handle.starts_with("reader_"));
+
+        // Short tokens must still be rejected
+        let mut short_headers = HeaderMap::new();
+        short_headers.insert(AUTHORIZATION, HeaderValue::from_static("Bearer short"));
+        assert!(verifier.authenticate(&short_headers).await.is_none());
+
+        // Non-bearer schemes must be rejected
+        let mut basic_headers = HeaderMap::new();
+        basic_headers.insert(
+            AUTHORIZATION,
+            HeaderValue::from_static("Basic dXNlcjpwYXNz"),
+        );
+        assert!(verifier.authenticate(&basic_headers).await.is_none());
+    }
+
+    #[test]
+    fn short_sub_prefix_handles_multibyte_utf8_safely() {
+        assert_eq!(
+            short_sub_prefix("日本語ユーザー名テスト"),
+            "日本語ユーザー名"
+        );
+        assert_eq!(short_sub_prefix("abc"), "abc");
+    }
+}

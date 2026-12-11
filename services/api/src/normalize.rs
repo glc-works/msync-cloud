@@ -1,10 +1,56 @@
 use std::collections::HashSet;
+use unicode_normalization::UnicodeNormalization;
 
-/// Deterministic title/author normalization matching `mihon-sync`'s `CanonicalMetadataMapper`.
+const EDITION_MARKERS: &[&str] = &[
+    "official",
+    "colored",
+    "full color",
+    "color",
+    "digital",
+    "digital colored",
+    "webtoon",
+    "uncensored",
+    "raw",
+    "scan",
+];
+
+fn strip_edition_brackets(raw: &str) -> String {
+    let mut s = raw.trim().to_string();
+    loop {
+        let trimmed = s.trim_end();
+        let (open, close) = if trimmed.ends_with(')') {
+            ('(', ')')
+        } else if trimmed.ends_with(']') {
+            ('[', ']')
+        } else {
+            break;
+        };
+        let Some(idx) = trimmed.rfind(open) else {
+            break;
+        };
+        let inner = trimmed[idx + 1..trimmed.len() - close.len_utf8()]
+            .trim()
+            .to_lowercase();
+        if EDITION_MARKERS.iter().any(|m| inner.contains(m)) {
+            let prefix = trimmed[..idx].trim_end();
+            if prefix.is_empty() {
+                break;
+            }
+            s = prefix.to_string();
+        } else {
+            break;
+        }
+    }
+    s
+}
+
+/// Deterministic title/author normalization aligned with `msync-core` & `mihon-sync`.
 pub fn normalize_text(raw: &str) -> String {
-    let mut out = String::with_capacity(raw.len());
+    let nfkc: String = raw.nfkc().collect();
+    let stripped = strip_edition_brackets(&nfkc);
+    let mut out = String::with_capacity(stripped.len());
     let mut last_was_space = true;
-    for ch in raw.chars() {
+    for ch in stripped.chars() {
         if ch.is_alphanumeric() {
             for lc in ch.to_lowercase() {
                 out.push(lc);
@@ -60,18 +106,27 @@ mod tests {
     use super::*;
 
     #[test]
-    fn normalizes_punctuation_and_casing() {
+    fn normalizes_punctuation_nfkc_and_edition_suffixes() {
         assert_eq!(
             normalize_text("Solo Leveling: Arise!"),
             "solo leveling arise"
         );
         assert_eq!(normalize_text("  One-Piece  "), "one piece");
+        assert_eq!(
+            normalize_text("Ｓｏｌｏ Leveling (Official) [Full Color]"),
+            "solo leveling"
+        );
+        // Non-edition parentheses stay intact
+        assert_eq!(
+            normalize_text("Hunter x Hunter (2011)"),
+            "hunter x hunter 2011"
+        );
     }
 
     #[test]
     fn trigram_similarity_matches_near_duplicates_and_rejects_unrelated() {
         let near = trigram_similarity("Solo Leveling", "Solo Leveling (Official)");
-        assert!(near > 0.55, "expected near similarity > 0.55, got {near}");
+        assert_eq!(near, 1.0);
 
         let exact = trigram_similarity("Berserk", "BERSERK!");
         assert_eq!(exact, 1.0);
