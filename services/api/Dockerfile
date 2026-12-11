@@ -1,5 +1,5 @@
 # Multi-stage production Dockerfile for msync-cloud-api
-FROM rust:1.85-bookworm AS builder
+FROM rust:1.89-bookworm AS builder
 WORKDIR /app
 
 COPY Cargo.toml Cargo.lock ./
