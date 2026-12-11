@@ -78,7 +78,7 @@ export async function startOidcLogin(): Promise<void> {
     code_challenge_method: "S256",
     state,
   });
-  window.location.assign(`${OIDC_AUTHORITY}/authorize?${params.toString()}`);
+  window.location.assign(`${OIDC_AUTHORITY}/oauth/authorize?${params.toString()}`);
 }
 
 export async function completeOidcCallbackIfPresent(): Promise<string | null> {
@@ -91,7 +91,12 @@ export async function completeOidcCallbackIfPresent(): Promise<string | null> {
   const expectedState = sessionStorage.getItem(STORAGE_STATE_KEY);
   const verifier = sessionStorage.getItem(STORAGE_VERIFIER_KEY);
   if (!verifier || !expectedState || state !== expectedState) {
-    return null;
+    sessionStorage.removeItem(STORAGE_VERIFIER_KEY);
+    sessionStorage.removeItem(STORAGE_STATE_KEY);
+    url.searchParams.delete("code");
+    url.searchParams.delete("state");
+    window.history.replaceState({}, document.title, url.toString());
+    throw new Error("OIDC state mismatch — please try signing in again.");
   }
 
   const redirectUri = `${window.location.origin}${window.location.pathname}`;
@@ -102,7 +107,7 @@ export async function completeOidcCallbackIfPresent(): Promise<string | null> {
     code_verifier: verifier,
     redirect_uri: redirectUri,
   });
-  const res = await fetch(`${OIDC_AUTHORITY}/token`, {
+  const res = await fetch(`${OIDC_AUTHORITY}/oauth/token`, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body,

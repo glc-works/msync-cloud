@@ -88,7 +88,7 @@ impl CatalogStore {
                     let sim = trigram_similarity(&w.normalized_title, &norm_title);
                     let same_author = norm_author.is_some() && w.normalized_author == norm_author;
                     let threshold = if same_author { 0.72 } else { 0.84 };
-                    if sim >= threshold && best.as_ref().map_or(true, |b| sim > b.1) {
+                    if sim >= threshold && best.as_ref().is_none_or(|b| sim > b.1) {
                         best = Some((w.work_id.clone(), sim));
                     }
                 }
@@ -207,7 +207,7 @@ impl CatalogStore {
                 })
             })
             .collect();
-        list.sort_by(|a, b| b.updated_at_ms.cmp(&a.updated_at_ms));
+        list.sort_by_key(|a| std::cmp::Reverse(a.updated_at_ms));
         Some(list)
     }
 
@@ -219,11 +219,11 @@ impl CatalogStore {
             .iter()
             .filter(|c| match chapter {
                 None => true,
-                Some(ch) => c.chapter_number.map_or(false, |cn| (cn - ch).abs() < 0.001),
+                Some(ch) => c.chapter_number.is_some_and(|cn| (cn - ch).abs() < 0.001),
             })
             .cloned()
             .collect();
-        list.sort_by(|a, b| b.created_at_ms.cmp(&a.created_at_ms));
+        list.sort_by_key(|a| std::cmp::Reverse(a.created_at_ms));
         Some(list)
     }
 
@@ -322,7 +322,7 @@ impl CatalogBackend {
     ) -> Result<Option<WorkSummary>, sqlx::Error> {
         match self {
             Self::Memory(s) => Ok(s.rate_work(work_id, user_sub, author_handle, req)),
-            Self::Postgres(pg) => pg.rate_work(work_id, user_sub, req).await,
+            Self::Postgres(pg) => pg.rate_work(work_id, user_sub, author_handle, req).await,
         }
     }
 

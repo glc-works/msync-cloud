@@ -8,12 +8,14 @@ use axum::{
 };
 use serde::Deserialize;
 use tower_http::cors::{Any, CorsLayer};
+use tower_http::trace::TraceLayer;
 
 use crate::auth::AuthVerifier;
 use crate::models::{
     CatalogStatsResponse, CommentRecord, CommentsResponse, PostCommentRequest, RateRequest,
     ReviewsResponse, WorkListResponse, WorkResolveRequest, WorkSummary,
 };
+use crate::normalize::normalize_text;
 use crate::store::CatalogBackend;
 
 #[derive(Clone)]
@@ -50,6 +52,7 @@ pub fn build_router(state: AppState) -> Router {
             "/v1/works/{work_id}/comments",
             get(list_comments).post(post_comment),
         )
+        .layer(TraceLayer::new_for_http())
         .layer(cors)
         .with_state(state)
 }
@@ -70,12 +73,10 @@ async fn health(State(state): State<AppState>) -> Json<serde_json::Value> {
 async fn get_stats(
     State(state): State<AppState>,
 ) -> Result<Json<CatalogStatsResponse>, StatusCode> {
-    state
-        .store
-        .stats()
-        .await
-        .map(Json)
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)
+    state.store.stats().await.map(Json).map_err(|err| {
+        tracing::error!(error = %err, "get_stats failed");
+        StatusCode::INTERNAL_SERVER_ERROR
+    })
 }
 
 async fn list_works(
@@ -88,7 +89,10 @@ async fn list_works(
         .store
         .list_works(query.q.as_deref(), viewer.as_ref().map(|v| v.sub.as_str()))
         .await
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+        .map_err(|err| {
+            tracing::error!(error = %err, "list_works failed");
+            StatusCode::INTERNAL_SERVER_ERROR
+        })?;
     Ok(Json(WorkListResponse { works }))
 }
 
@@ -97,7 +101,7 @@ async fn resolve_work(
     headers: HeaderMap,
     Json(req): Json<WorkResolveRequest>,
 ) -> Result<Json<WorkSummary>, StatusCode> {
-    if req.title.trim().is_empty() {
+    if normalize_text(&req.title).is_empty() {
         return Err(StatusCode::BAD_REQUEST);
     }
     let viewer = state.auth.authenticate(&headers).await;
@@ -105,7 +109,10 @@ async fn resolve_work(
         .store
         .resolve_or_create(req, viewer.as_ref().map(|v| v.sub.as_str()))
         .await
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+        .map_err(|err| {
+            tracing::error!(error = %err, "resolve_work failed");
+            StatusCode::INTERNAL_SERVER_ERROR
+        })?;
     Ok(Json(summary))
 }
 

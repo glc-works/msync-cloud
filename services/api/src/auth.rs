@@ -36,7 +36,7 @@ impl OidcConfig {
             .filter(|s| !s.is_empty());
         let allow_dev_bearer = match std::env::var("ALLOW_DEV_BEARER_AUTH") {
             Ok(v) => matches!(v.to_lowercase().as_str(), "1" | "true" | "yes"),
-            Err(_) => jwks_url.is_none(),
+            Err(_) => false,
         };
         Self {
             jwks_url,
@@ -67,6 +67,7 @@ pub struct AuthVerifier {
     config: OidcConfig,
     http: reqwest::Client,
     cache: Arc<RwLock<Option<CachedJwks>>>,
+    last_refresh_attempt: Arc<RwLock<Option<Instant>>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -78,8 +79,17 @@ struct OidcClaims {
     name: Option<String>,
 }
 
+fn short_sub_prefix(sub: &str) -> String {
+    sub.chars().take(8).collect()
+}
+
 impl AuthVerifier {
     pub fn new(config: OidcConfig) -> Self {
+        if config.jwks_url.is_some() && config.audience.is_none() {
+            tracing::warn!(
+                "GLC_OIDC_AUDIENCE is not set; JWT audience validation is disabled for this instance"
+            );
+        }
         Self {
             config,
             http: reqwest::Client::builder()
@@ -87,12 +97,17 @@ impl AuthVerifier {
                 .build()
                 .expect("reqwest client"),
             cache: Arc::new(RwLock::new(None)),
+            last_refresh_attempt: Arc::new(RwLock::new(None)),
         }
     }
 
     pub async fn authenticate(&self, headers: &HeaderMap) -> Option<ActorIdentity> {
-        let auth = headers.get("authorization")?.to_str().ok()?;
-        let token = auth.strip_prefix("Bearer ")?.trim();
+        let auth = headers.get("authorization")?.to_str().ok()?.trim();
+        let (scheme, rest) = auth.split_once(' ')?;
+        if !scheme.eq_ignore_ascii_case("bearer") {
+            return None;
+        }
+        let token = rest.trim();
         if token.len() < 8 {
             return None;
         }
@@ -109,10 +124,22 @@ impl AuthVerifier {
     }
 
     async fn verify_oidc_jwt(&self, token: &str, jwks_url: &str) -> Option<ActorIdentity> {
-        let header = decode_header(token).ok()?;
+        let header = match decode_header(token) {
+            Ok(h) => h,
+            Err(err) => {
+                tracing::warn!(error = %err, "rejected malformed JWT header");
+                return None;
+            }
+        };
         let kid = header.kid.as_deref();
         let jwk = self.find_jwk(jwks_url, kid).await?;
-        let decoding_key = DecodingKey::from_jwk(&jwk).ok()?;
+        let decoding_key = match DecodingKey::from_jwk(&jwk) {
+            Ok(k) => k,
+            Err(err) => {
+                tracing::warn!(error = %err, "failed to construct decoding key from JWK");
+                return None;
+            }
+        };
 
         let alg = match header.alg {
             Algorithm::RS256
@@ -121,7 +148,10 @@ impl AuthVerifier {
             | Algorithm::ES256
             | Algorithm::ES384
             | Algorithm::EdDSA => header.alg,
-            _ => return None,
+            other => {
+                tracing::warn!(alg = ?other, "rejected unsupported JWT signing algorithm");
+                return None;
+            }
         };
 
         let mut validation = Validation::new(alg);
@@ -134,7 +164,13 @@ impl AuthVerifier {
             validation.validate_aud = false;
         }
 
-        let data = decode::<OidcClaims>(token, &decoding_key, &validation).ok()?;
+        let data = match decode::<OidcClaims>(token, &decoding_key, &validation) {
+            Ok(d) => d,
+            Err(err) => {
+                tracing::warn!(error = %err, "JWT signature/claims verification failed");
+                return None;
+            }
+        };
         let sub = data.claims.sub.trim().to_string();
         if sub.is_empty() {
             return None;
@@ -145,14 +181,14 @@ impl AuthVerifier {
             .or(data.claims.name)
             .map(|s| s.trim().to_string())
             .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| format!("reader_{}", &sub[..sub.len().min(8)]));
+            .unwrap_or_else(|| format!("reader_{}", short_sub_prefix(&sub)));
         let safe_handle: String = raw_handle
             .chars()
             .filter(|c| c.is_alphanumeric() || matches!(c, '_' | '-' | '.'))
             .take(32)
             .collect();
         let handle = if safe_handle.is_empty() {
-            format!("reader_{}", &sub[..sub.len().min(8)])
+            format!("reader_{}", short_sub_prefix(&sub))
         } else {
             safe_handle
         };
@@ -161,6 +197,7 @@ impl AuthVerifier {
 
     async fn find_jwk(&self, jwks_url: &str, kid: Option<&str>) -> Option<jsonwebtoken::jwk::Jwk> {
         const TTL: Duration = Duration::from_secs(900);
+        const REFRESH_COOLDOWN: Duration = Duration::from_secs(30);
         {
             let guard = self.cache.read().await;
             if let Some(cached) = guard.as_ref() {
@@ -168,15 +205,44 @@ impl AuthVerifier {
                     if let Some(found) = select_jwk(&cached.jwks, kid) {
                         return Some(found);
                     }
+                    // Prevent unknown-kid amplification DoS against the IdP JWKS endpoint.
+                    let last = self.last_refresh_attempt.read().await;
+                    if last.is_some_and(|t| t.elapsed() < REFRESH_COOLDOWN) {
+                        return None;
+                    }
                 }
             }
         }
 
-        let resp = self.http.get(jwks_url).send().await.ok()?;
+        {
+            let mut last = self.last_refresh_attempt.write().await;
+            if last.is_some_and(|t| t.elapsed() < REFRESH_COOLDOWN) {
+                let guard = self.cache.read().await;
+                return guard
+                    .as_ref()
+                    .and_then(|cached| select_jwk(&cached.jwks, kid));
+            }
+            *last = Some(Instant::now());
+        }
+
+        let resp = match self.http.get(jwks_url).send().await {
+            Ok(r) => r,
+            Err(err) => {
+                tracing::warn!(error = %err, "failed to fetch OIDC JWKS");
+                return None;
+            }
+        };
         if !resp.status().is_success() {
+            tracing::warn!(status = %resp.status(), "OIDC JWKS endpoint returned error status");
             return None;
         }
-        let jwks: JwkSet = resp.json().await.ok()?;
+        let jwks: JwkSet = match resp.json().await {
+            Ok(j) => j,
+            Err(err) => {
+                tracing::warn!(error = %err, "failed to parse OIDC JWKS JSON");
+                return None;
+            }
+        };
         let found = select_jwk(&jwks, kid);
         let mut guard = self.cache.write().await;
         *guard = Some(CachedJwks {
