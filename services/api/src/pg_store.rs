@@ -26,6 +26,25 @@ impl PgCatalogStore {
         req: WorkResolveRequest,
         viewer_sub: Option<&str>,
     ) -> Result<WorkSummary, sqlx::Error> {
+        let mut last_err = None;
+        for attempt in 0..2 {
+            match self.resolve_or_create_tx(&req).await {
+                Ok(work_id) => {
+                    return self
+                        .get_work(&work_id, viewer_sub)
+                        .await?
+                        .ok_or(sqlx::Error::RowNotFound);
+                }
+                Err(err) if attempt == 0 && is_unique_violation(&err) => {
+                    last_err = Some(err);
+                }
+                Err(err) => return Err(err),
+            }
+        }
+        Err(last_err.unwrap_or(sqlx::Error::RowNotFound))
+    }
+
+    async fn resolve_or_create_tx(&self, req: &WorkResolveRequest) -> Result<String, sqlx::Error> {
         let norm_title = if req.fingerprint.normalized_title.trim().is_empty() {
             normalize_text(&req.title)
         } else {
@@ -39,6 +58,8 @@ impl PgCatalogStore {
             .map(normalize_text)
             .filter(|s| !s.is_empty());
         let incoming = req.fingerprint.external_ids.clone().unwrap_or_default();
+
+        let mut tx = self.pool.begin().await?;
 
         // 1. Exact external tracker ID match
         let matched_by_id: Option<String> = sqlx::query_scalar(
@@ -57,7 +78,7 @@ impl PgCatalogStore {
         .bind(incoming.kitsu)
         .bind(incoming.mangadex.as_deref())
         .bind(incoming.mangaupdates.as_deref())
-        .fetch_optional(&self.pool)
+        .fetch_optional(&mut *tx)
         .await?;
 
         // 2. Exact normalized title or alias match
@@ -73,7 +94,7 @@ impl PgCatalogStore {
                 "#,
             )
             .bind(&norm_title)
-            .fetch_optional(&self.pool)
+            .fetch_optional(&mut *tx)
             .await?
         };
 
@@ -96,7 +117,7 @@ impl PgCatalogStore {
             )
             .bind(&norm_title)
             .bind(norm_author.as_deref())
-            .fetch_optional(&self.pool)
+            .fetch_optional(&mut *tx)
             .await?
         };
 
@@ -121,7 +142,7 @@ impl PgCatalogStore {
             .bind(incoming.mangadex.as_deref())
             .bind(incoming.mangaupdates.as_deref())
             .bind(now)
-            .execute(&self.pool)
+            .execute(&mut *tx)
             .await?;
 
             if !norm_title.is_empty() {
@@ -135,13 +156,13 @@ impl PgCatalogStore {
                 .bind(&existing_id)
                 .bind(&norm_title)
                 .bind(req.title.trim())
-                .execute(&self.pool)
+                .execute(&mut *tx)
                 .await?;
             }
             existing_id
         } else {
             let new_id = format!("wrk_{}", Uuid::new_v4().simple());
-            let tags: Vec<String> = req.fingerprint.canonical_tags.unwrap_or_default();
+            let tags: Vec<String> = req.fingerprint.canonical_tags.clone().unwrap_or_default();
             sqlx::query(
                 r#"
                 INSERT INTO canonical_works (
@@ -163,14 +184,13 @@ impl PgCatalogStore {
             .bind(incoming.mangaupdates.as_deref())
             .bind(&tags)
             .bind(now)
-            .execute(&self.pool)
+            .execute(&mut *tx)
             .await?;
             new_id
         };
 
-        self.get_work(&work_id, viewer_sub)
-            .await?
-            .ok_or(sqlx::Error::RowNotFound)
+        tx.commit().await?;
+        Ok(work_id)
     }
 
     pub async fn list_works(
@@ -495,9 +515,137 @@ fn row_to_summary(row: sqlx::postgres::PgRow) -> WorkSummary {
     }
 }
 
+fn is_unique_violation(err: &sqlx::Error) -> bool {
+    match err {
+        sqlx::Error::Database(db_err) => db_err.code().as_deref() == Some("23505"),
+        _ => false,
+    }
+}
+
 fn now_ms() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)
         .unwrap_or(0)
+}
+
+#[cfg(test)]
+mod pg_tests {
+    use super::*;
+    use crate::models::{CanonicalWorkFingerprint, WireExternalIds};
+
+    #[tokio::test]
+    async fn pg_store_end_to_end_resolve_rate_author_handle_and_chapter_comments() {
+        let Ok(url) = std::env::var("TEST_DATABASE_URL") else {
+            return;
+        };
+        let store = PgCatalogStore::connect(&url)
+            .await
+            .expect("connect test postgres");
+
+        // Resolve same work via MAL ID + edition suffix, ensure deduplication & idempotency
+        let w1 = store
+            .resolve_or_create(
+                WorkResolveRequest {
+                    title: "Solo Leveling (Official)".into(),
+                    author: Some("Chugong".into()),
+                    fingerprint: CanonicalWorkFingerprint {
+                        normalized_title: "solo leveling official".into(),
+                        normalized_author: Some("chugong".into()),
+                        external_ids: Some(WireExternalIds {
+                            mal: Some(121496),
+                            ..Default::default()
+                        }),
+                        canonical_tags: Some(vec!["action".into()]),
+                    },
+                },
+                None,
+            )
+            .await
+            .expect("resolve w1");
+
+        let w2 = store
+            .resolve_or_create(
+                WorkResolveRequest {
+                    title: "Solo Leveling".into(),
+                    author: Some("Chugong".into()),
+                    fingerprint: CanonicalWorkFingerprint {
+                        normalized_title: "solo leveling".into(),
+                        normalized_author: Some("chugong".into()),
+                        external_ids: Some(WireExternalIds {
+                            mal: Some(121496),
+                            anilist: Some(105398),
+                            ..Default::default()
+                        }),
+                        canonical_tags: None,
+                    },
+                },
+                None,
+            )
+            .await
+            .expect("resolve w2");
+        assert_eq!(w1.work_id, w2.work_id);
+
+        // Rating must persist and return real author_handle
+        let rated = store
+            .rate_work(
+                &w1.work_id,
+                "user-sub-1",
+                "galih_reader",
+                RateRequest {
+                    stars: 5,
+                    review: Some("Masterpiece!".into()),
+                },
+            )
+            .await
+            .expect("rate")
+            .expect("work exists");
+        assert_eq!(rated.rating_count, 1);
+
+        let reviews = store
+            .list_reviews(&w1.work_id)
+            .await
+            .expect("reviews")
+            .expect("work exists");
+        assert_eq!(reviews.len(), 1);
+        assert_eq!(reviews[0].author_handle, "galih_reader");
+
+        // Comments must support chapter BETWEEN filtering
+        store
+            .add_comment(
+                &w1.work_id,
+                "user-sub-1",
+                "galih_reader",
+                PostCommentRequest {
+                    chapter_number: Some(45.5),
+                    body: "Arise!".into(),
+                    is_spoiler: true,
+                },
+            )
+            .await
+            .expect("comment")
+            .expect("work exists");
+
+        let filtered = store
+            .list_comments(&w1.work_id, Some(45.5))
+            .await
+            .expect("list comments")
+            .expect("work exists");
+        assert_eq!(filtered.len(), 1);
+        assert_eq!(filtered[0].body, "Arise!");
+
+        let empty = store
+            .list_comments(&w1.work_id, Some(99.0))
+            .await
+            .expect("list empty")
+            .expect("work exists");
+        assert!(empty.is_empty());
+
+        // Search via pg_trgm % operator
+        let listed = store
+            .list_works(Some("Solo Leveling"), Some("user-sub-1"))
+            .await
+            .expect("list works");
+        assert!(listed.iter().any(|w| w.work_id == w1.work_id));
+    }
 }
