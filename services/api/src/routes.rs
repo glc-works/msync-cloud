@@ -7,7 +7,7 @@ use axum::{
     Json, Router,
 };
 use serde::Deserialize;
-use tower_http::cors::{Any, CorsLayer};
+use tower_http::cors::{AllowOrigin, Any, CorsLayer};
 use tower_http::trace::TraceLayer;
 
 use crate::auth::AuthVerifier;
@@ -34,11 +34,23 @@ pub struct ListCommentsQuery {
     pub chapter: Option<f64>,
 }
 
-pub fn build_router(state: AppState) -> Router {
-    let cors = CorsLayer::new()
-        .allow_origin(Any)
+// CORS_ALLOWED_ORIGIN unset means any origin (local dev); deploy/compose.yaml sets it.
+fn cors_layer(origin: Option<String>) -> CorsLayer {
+    let allow = match origin {
+        Some(o) => AllowOrigin::exact(
+            o.parse()
+                .expect("CORS_ALLOWED_ORIGIN is not a valid origin"),
+        ),
+        None => AllowOrigin::any(),
+    };
+    CorsLayer::new()
+        .allow_origin(allow)
         .allow_methods(Any)
-        .allow_headers(Any);
+        .allow_headers(Any)
+}
+
+pub fn build_router(state: AppState) -> Router {
+    let cors = cors_layer(std::env::var("CORS_ALLOWED_ORIGIN").ok());
 
     Router::new()
         .route("/health", get(health))
@@ -206,6 +218,22 @@ mod tests {
     use axum::http::Request;
     use http_body_util::BodyExt;
     use tower::ServiceExt;
+
+    #[tokio::test]
+    async fn cors_allows_only_the_configured_origin() {
+        let app: Router = Router::new()
+            .route("/", get(|| async {}))
+            .layer(cors_layer(Some("https://msync.glcode.id".into())));
+        let req = Request::get("/")
+            .header("origin", "https://evil.example")
+            .body(Body::empty())
+            .unwrap();
+        let res = app.oneshot(req).await.unwrap();
+        assert_eq!(
+            res.headers()["access-control-allow-origin"],
+            "https://msync.glcode.id"
+        );
+    }
 
     #[tokio::test]
     async fn deduplicates_works_and_handles_ratings_reviews_stats_and_comments() {

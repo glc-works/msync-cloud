@@ -46,7 +46,7 @@ jobs:
             echo "run_landing=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          printf '%s\n' "$CHANGED" | grep -q '^services/api/' && echo "run_api=true" >> "$GITHUB_OUTPUT" || echo "run_api=false" >> "$GITHUB_OUTPUT"
+          printf '%s\n' "$CHANGED" | grep -qE '^(services/api|deploy)/' && echo "run_api=true" >> "$GITHUB_OUTPUT" || echo "run_api=false" >> "$GITHUB_OUTPUT"
           printf '%s\n' "$CHANGED" | grep -q '^apps/web/' && echo "run_web=true" >> "$GITHUB_OUTPUT" || echo "run_web=false" >> "$GITHUB_OUTPUT"
           printf '%s\n' "$CHANGED" | grep -q '^apps/landing/' && echo "run_landing=true" >> "$GITHUB_OUTPUT" || echo "run_landing=false" >> "$GITHUB_OUTPUT"
 
@@ -94,6 +94,12 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test
+      - name: Production stack builds and becomes healthy
+        working-directory: .
+        env:
+          POSTGRES_PASSWORD: ci
+          TUNNEL_TOKEN: unused
+        run: docker compose -f deploy/compose.yaml up -d --build --wait api
 
   web:
     name: Web App (test, build & typecheck)

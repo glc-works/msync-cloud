@@ -1,6 +1,7 @@
 /services/api/target
 /apps/web/node_modules
 /apps/web/dist
+/dist-site
 .DS_Store
 *.log
 .env

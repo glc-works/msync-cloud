@@ -1,10 +1,7 @@
 name: Deploy Landing Page
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "apps/landing/**"
+  # Manual only: the live site is Cloudflare Pages (cloudflare-pages.yml).
   workflow_dispatch:
 
 permissions:
