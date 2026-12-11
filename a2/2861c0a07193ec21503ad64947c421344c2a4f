@@ -1,0 +1,31 @@
+.github/workflows/ci.yml
+  s_effbc3e0c889a8::t_22e6a4e2951fc0 49,97-102
+.github/workflows/cloudflare-pages.yml
+  s_effbc3e0c889a8::t_b0908085c79eff 1-39
+.github/workflows/pages.yml
+  s_effbc3e0c889a8::t_93114ffa4b9753 4
+.gitignore
+  s_effbc3e0c889a8::t_f273bc8d68b296 4
+deploy/compose.yaml
+  s_effbc3e0c889a8::t_38f4555f88f9cc 1-45
+scripts/build-site.sh
+  s_effbc3e0c889a8::t_822ca754ce02ca 1-9
+services/api/src/routes.rs
+  s_effbc3e0c889a8::t_0183aa73606c44 10,37-47,49-53,222-237
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a22861c0a07193ec21503ad64947c421344c2a4f",
+  "prompts": {},
+  "sessions": {
+    "s_effbc3e0c889a8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a7a11dbb-47b3-4611-8627-c90981494760",
+        "model": "unknown"
+      },
+      "human_author": "Cid <308343041+convergenceID@users.noreply.github.com>"
+    }
+  }
+}
